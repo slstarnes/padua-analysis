@@ -1,0 +1,15 @@
+[workspace]
+authors = ["Luke Starnes <luke.starnes@gtri.gatech.edu>"]
+channels = ['conda-forge']
+name = "PADUA-26"
+platforms = ['osx-arm64']
+version = "0.1.0"
+
+[tasks]
+anon = "python anon.py"
+lab = "jupyter lab"
+
+[dependencies]
+pillow = ">=13.0.0,<14"
+jupyterlab = ">=4.7.0,<5"
+pandas = ">=3.1.2,<4"

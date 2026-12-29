@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The shared shelf</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f5ed;color:#172f31;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:32px 4%}header,section{border-top:1px solid #aec0b7;padding:22px 0}header{border-top:5px solid}
+h1,h2,h3,p{margin:0 0 10px}h1,h2,h3{font:normal 29px/1.08 Georgia,serif;letter-spacing:-.025em}h1{font-size:clamp(42px,7vw,78px)}h3{font-size:22px;margin-top:16px}
+.k{font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#9d4325;margin-bottom:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
+select,input,button{font:inherit;cursor:pointer;background:#fffcf5;color:inherit;padding:7px 10px;border:1px solid #b1beb4;border-radius:5px;max-width:100%}
+button:hover,button[aria-pressed=true]{background:#174e49;color:white}small,.sub{color:#52676a;font-size:13px}
+.split{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(270px,1fr);gap:28px}
+aside{border-left:1px solid #c6cfc7;padding-left:22px}
+svg{display:block;width:100%;margin:12px auto;max-width:680px}g{cursor:pointer}g:hover circle,g:focus circle{stroke:#b54821;stroke-width:4}
+.item{padding:7px 0;border-bottom:1px solid #d9ded5}.item small{display:block}.item button{font-size:13px;padding:2px 6px;margin-right:6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:30px}.bar{display:grid;grid-template-columns:110px 1fr 30px;align-items:center;gap:10px;margin:7px 0;font-size:14px}.bar i{height:10px;background:#20726a}
+#shelf{columns:3 245px;column-gap:25px;margin-top:15px}#shelf .item{break-inside:avoid}
+summary{cursor:pointer;font-weight:600}details{margin:14px 0}#summary{font:normal 21px Georgia,serif}
+@media(max-width:790px){.split,.grid{display:block}aside{border:0;padding:0}main{padding:18px 4%}.bar{margin:5px 0}button,select{font-size:14px}h2{font-size:26px}}
+</style>
+<main>
+<header><div class="row"><div class="k" id="year"></div><select id="sample" aria-label="List treatment"><option value="slots">Keep series grouped</option><option value="covers">Count every book</option></select></div>
+<h1>The shared shelf</h1><p id="summary"></p><div id="quality" class="sub"></div></header>
+<section><p class="k">01 &nbsp; / &nbsp; Connections</p><div class="row"><h2>Who reads together?</h2>
+<div id="modes"><button data-m="titles">Same book</button> <button data-m="authors">+ Authors</button> <button data-m="communities">Reading communities</button></div></div>
+<div class="split"><div><p id="legend" class="sub"></p><div id="map"></div><div id="caption" class="sub"></div></div>
+<aside><div class="row"><label for="person">Explore a reader</label><select id="person"></select></div><div id="profile" aria-live="polite"></div></aside></div></section>
+<section><p class="k">02 &nbsp; / &nbsp; The collection</p><h2>What made the lists?</h2>
+<p id="coverage" class="sub"></p><div class="grid"><div><h3>Primary genre</h3><div id="genres"></div></div><div><h3>First publication</h3><div id="years"></div></div></div></section>
+<section><p class="k">03 &nbsp; / &nbsp; Book index</p><div class="row"><h2>From shared to solo</h2><input id="search" type="search" placeholder="Title, author, year or genre" aria-label="Search books"></div>
+<div id="shelf"></div></section>
+<section>
+  <details>
+    <summary>How it works</summary>
+
+    <h3>Reader similarity</h3>
+    <p id="method"></p>
+
+    <h3>Reading communities</h3>
+    <p>
+      Each shared book contributes two points to a connection,
+      and each additional shared author contributes one point.
+      The Louvain algorithm identifies communities of readers
+      whose connections are stronger than would be expected
+      by chance. Genres and publication eras do not influence
+      community membership.
+    </p>
+
+    <h3>Reading the network</h3>
+    <p>
+      Solid lines indicate shared books. Dashed lines indicate
+      shared authors only. Thicker lines represent stronger
+      connections. In the Reading Communities view, colors
+      indicate community membership. The distance between
+      readers does not directly represent their similarity.
+    </p>
+
+    <h3>Recommendations</h3>
+    <p>
+      Recommendations are drawn from other members’ favorites,
+      prioritizing readers with similar tastes and books with
+      familiar authors, genres and publication eras. They exclude
+      your own selections but may include books you’ve already
+      read or later installments in a series.
+    </p>
+
+    <h3>About the data</h3>
+    <p>
+      Genres are editorial judgments. When “Count series as one”
+      is selected, each series is assigned a single genre and
+      the earliest publication year among its submitted books.
+      When “Count individual books” is selected, each volume
+      is considered separately.
+    </p>
+    <p>
+      Genre and publication-year distributions count each
+      distinct selection once, regardless of how many readers
+      selected it.
+    </p>
+    <p>
+      All results reflect only the submitted favorites, which
+      represent a small sample of each reader’s overall tastes.
+    </p>
+
+  </details>
+</section>
+</main>
+<script>
+const D=__DATA__;
+const $=id=>document.getElementById(id), esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+let mode='titles',who='',d;
+let B; const ids=()=>Object.keys(d.lists).sort(), name=b=>esc(B[b].title),num=b=>d.fans[b].length;
+const jump=u=>'<button data-u="'+esc(u)+'">'+esc(u)+'</button>';
+const desc=b=>B[b].members.length?esc(B[b].author+' · '+B[b].members.join(' / ')):B[b].ok?esc([B[b].author,B[b].year,B[b].genre].filter(Boolean).join(' · ')):'Unresolved · '+esc(B[b].author);
+const row=(a,b)=>'<div class="item">'+a+'<small>'+b+'</small></div>';
+// PADUA communities v1
+const clubCache = new WeakMap();
+const resolution = 1.0;
+function partitionClub(data) {
+ if (clubCache.has(data)) return clubCache.get(data);
+ const pairs = data.net.authors.links.map(i => {
+    const e = data.pairs[i];
+    return {
+        ...e,
+        w: 2 * e.shared.length + e.other.length
+    };
+});
+ const members=Object.keys(data.lists).sort();
+ const degree=new Map(members.map(u=>[u,0]));
+ for (const {u,v,w} of pairs)
+    for (const id of [u,v])
+        degree.set(id,degree.get(id)+w);
+ const active=members.filter(u=>degree.get(u)), solo=members.filter(u=>!degree.get(u));
+ const m2 = 2 * pairs.reduce((sum,e) => sum + e.w, 0);
+ // Louvain local moves and graph aggregation. Twice the edge count
+ // scales modularity gains to integers so ties are reproducible.
+ function run(seed) {
+   let blocks=active.map(u=>[u]);
+   while(blocks.length){
+     const index=new Map(blocks.flatMap((g,i)=>g.map(u=>[u,i])));
+     const vol=blocks.map(g=>g.reduce((n,u)=>n+degree.get(u),0));
+     const adj=blocks.map(()=>[]), order=blocks.map((_,i)=>i);
+     for(const {u,v,w} of pairs){
+        const a=index.get(u),b=index.get(v);
+        if(a!==b){
+            adj[a].push([b,w]);
+            adj[b].push([a,w]);
+        }
+    }
+     const c=order.slice(), totals=vol.slice();
+     let changed=true;
+     while(changed){
+       changed=false;
+       for(let i=order.length-1;i>0;--i){
+         seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+         const j=Math.floor((i+1)*seed/4294967296);
+         [order[i],order[j]]=[order[j],order[i]];
+       }
+       for(const i of order){
+         const k=vol[i],old=c[i], count=new Map([[old,0]]);
+         for(const [j,w] of adj[i])
+           count.set(c[j],(count.get(c[j])||0)+w);
+         totals[old]-=k;
+         const empty=totals.indexOf(0);
+         if(empty>=0&&!count.has(empty)) count.set(empty,0);
+         let best=old,gain=-Infinity;
+         for(const [g,n] of count){
+           const q=m2*n-resolution*k*totals[g];
+           if(q>gain){best=g;gain=q;}
+         }
+         totals[best]+=k;c[i]=best;
+         if(best!==old)changed=true;
+       }
+     }
+     const next=blocks.map(()=>[]);
+     blocks.forEach((block,i)=>next[c[i]].push(...block));
+     const merged=next.filter(g=>g.length);
+     if(merged.length===blocks.length)break;
+     blocks=merged;
+   }
+   blocks.forEach(g=>g.sort());
+   blocks.sort((a,b)=>a[0]<b[0]?-1:1);
+   const group=new Map(blocks.flatMap((g,i)=>g.map(u=>[u,i])));
+   const within=pairs.filter(e=>group.get(e.u)===group.get(e.v)).length;
+    const withinWeight = pairs.reduce(
+        (sum,e) => sum + (
+            group.get(e.u) === group.get(e.v) ? e.w : 0
+        ),
+        0
+    );
+    
+    const score = 2*m2*withinWeight - resolution*blocks.reduce(
+        (n,g) => n + g.reduce(
+            (a,u) => a + degree.get(u), 0
+        )**2,
+        0
+    );
+   return {blocks,group,within,score};
+ }
+ const runs=Array.from({length:40},(_,i)=>run(Math.imul(i+1,2654435761)));
+ const best=runs.reduce((a,b)=>a.score>=b.score?a:b);
+ const result={...best,pairs,solo,repeat:runs.filter(x=>JSON.stringify(x.blocks)===JSON.stringify(best.blocks)).length};
+ clubCache.set(data,result);
+ return result;
+}
+
+// Place members on separate rings. Swap positions to shorten connections.
+function clubGeometry(c) {
+ if (c.geometry) return c.geometry;
+ const {blocks,pairs,solo}=c, xy=new Map(), centers=[];
+ const radius=Math.max(96,...blocks.map(g=>Math.ceil(g.length*58/(2*Math.PI))));
+ const cell=2*radius+86, width=2*cell;
+ blocks.forEach((g,i)=>{
+   const x=cell*(0.5+((Math.floor(i/2)%2)?1-i%2:i%2)),y=cell*(Math.floor(i/2)+0.5);
+   centers.push([x,y]);
+   g.forEach((u,j)=>{
+     const a=2*Math.PI*j/g.length-Math.PI/2+.14*i;
+     xy.set(u,[x+radius*Math.cos(a),y+radius*Math.sin(a)]);
+   });
+ });
+ const bottom=Math.ceil(blocks.length/2)*cell;
+ const perRow=Math.floor(width/60);
+ solo.forEach((u,j)=>xy.set(u,[36+j%perRow*60,bottom+49+60*Math.floor(j/perRow)]));
+ const cost=()=>pairs.reduce((s,{u,v})=>{
+   const [x,y]=xy.get(u),[X,Y]=xy.get(v);
+   return s+Math.hypot(x-X,y-Y);
+ },0);
+ function swap(a,b){const tmp=xy.get(a);xy.set(a,xy.get(b));xy.set(b,tmp);}
+ let best=cost();
+ for(let pass=0;pass<12;pass++){
+   let changed=false;
+   for(const g of blocks)for(const a of g)for(const b of g)if(a<b){
+     swap(a,b);
+     const value=cost();
+     if(value<best-.01){best=value;changed=true;}else swap(a,b);
+   }
+   if(!changed)break;
+ }
+ // Bend links that would run through a third reader.
+ const paths=pairs.map(({u,v})=>{
+   const [x,y]=xy.get(u),[X,Y]=xy.get(v),dx=X-x,dy=Y-y,len=Math.hypot(dx,dy);
+   let path='',best=-Infinity;
+   for(let i=0;i<=44;i++){
+     const off=Math.ceil(i/2)*(i%2?14:-14);
+     const a=(x+X)/2-dy*off/len,b=(y+Y)/2+dx*off/len;
+     let clearance=28;
+     for(let j=1;j<60;j++){
+       const t=j/60,r=1-t,px=r*r*x+2*t*r*a+t*t*X,py=r*r*y+2*t*r*b+t*t*Y;
+       clearance=Math.min(clearance,px,width-px,py,bottom-py);
+       for(const [id,[cx,cy]] of xy)if(id!==u&&id!==v)
+         clearance=Math.min(clearance,Math.hypot(px-cx,py-cy));
+     }
+     if(clearance>best){path='M'+x+' '+y+' Q'+a+' '+b+' '+X+' '+Y;best=clearance;}
+     if(best>=26)break;
+   }
+   return path;
+ });
+ c.geometry={xy,centers,paths,width,bottom,height:bottom+(solo.length?20+60*Math.ceil(solo.length/perRow):0)};
+ return c.geometry;
+}
+
+function communityView(){
+ const c=partitionClub(d),{blocks,group,pairs,solo,within}=c;
+ const {xy,centers,paths,width,height,bottom}=clubGeometry(c);
+ const palette=['#09685f','#3b548e','#9c4028','#724484','#825d0c','#326b80'];
+ const letter=i=>String.fromCharCode(65+i);
+ const color=i=>i===undefined?'#5f6566':palette[i%palette.length];
+ const chosen=group.get(who);
+ const linked=new Set();
+ let s='<svg viewBox="0 0 '+width+' '+height+'" role="group" aria-label="Reading communities">';
+ const lines=[[],[]];
+ pairs.forEach(({u,v,shared,w},i)=>{
+   const hot=u===who||v===who, inside=group.get(u)===group.get(v);
+   if(hot) linked.add(u===who?v:u);
+   const stroke=hot?'#ac431c':inside?color(group.get(u)):'#526568';
+   lines[+hot].push('<path d="'+paths[i]+'" fill="none" stroke="'+stroke+'" opacity="'+(hot?1:inside ? .39 : .24)+'" stroke-width="'+(0.6 + 0.9*w + (hot?1.4:0))+'" '+(shared.length?'':'stroke-dasharray="5 4"')+'/>');
+ });
+ s+=lines.flat().join('');
+ centers.forEach(([x,y],i)=>{
+   s+='<text x="'+x+'" y="'+(y+10)+'"style="font-family:system-ui,sans-serif;paint-order:stroke fill;stroke:#f8f5ed;stroke-width:8px;stroke-linejoin:round;" font-weight="700" font-size="31" fill="'+color(i)+'" text-anchor="middle">'+letter(i)+'</text>';
+ });
+ if(solo.length)s+='<path d="M10 '+bottom+'h'+(width-20)+'" stroke="#abb9b8"/>';
+ for(const [u,[x,y]] of xy){
+   const k=group.get(u),fill=color(k),active=who===u,solid=active||linked.has(u);
+   s+='<g data-u="'+esc(u)+'" transform="translate('+x+' '+y+')" role="button" tabindex="0" aria-label="Reader '+esc(u)+(k===undefined?', independent':', group '+letter(k))+'">';
+   if(active)s+='<circle r="24" fill="none" stroke="#ba4b1c" stroke-width="3"/>';
+   s+='<circle r="20" stroke="'+fill+'" stroke-width="2" fill="'+(solid?fill:'#fffcf6')+'"/><text text-anchor="middle" y="6" font-weight="600" font-size="18" fill="'+(solid?'white':fill)+'">'+esc(u)+'</text></g>';
+ }
+ $('map').innerHTML=s+'</svg>';
+ $('legend').textContent=blocks.length+' communities · '+within+' links within groups · '+(pairs.length-within)+' between groups. Solid lines show shared books. Dashed lines show shared authors only.';
+ $('caption').textContent='The orange ring marks your selection. Filled circles show that reader and their connections.'+(solo.length?' Below the line are readers without a shared title or author.':'');
+ const cross=u=>pairs.filter(e=>(u===e.u||u===e.v)&&group.get(e.u)!==group.get(e.v)).length;
+ let intro=chosen===undefined?'<h3>Independent reader</h3>No shared books or authors in this view.':
+   '<h3>Community '+letter(chosen)+'</h3>'+blocks[chosen].filter(u=>u!==who).map(jump).join(' ')+'<p class="sub">'+(linked.size-cross(who))+' links within this group · '+cross(who)+' to other groups</p>';
+ $('profile').insertAdjacentHTML('afterbegin',intro);
+ let summaries='';
+ blocks.forEach((g,i)=>{
+   const books=new Map(),authors=new Map(),genres=new Map();
+   function add(map,key){if(key)map.set(key,(map.get(key)||0)+1);}
+   g.forEach(u=>{
+     const seen=new Set();
+     for(const b of d.lists[u]){
+       add(books,b);add(genres,d.books[b].genre);seen.add(d.books[b].author);
+     }
+     seen.forEach(a=>add(authors,a));
+   });
+   const top=m=>[...m].sort((a,b)=>b[1]-a[1]);
+   const shared=top(books).filter(t=>t[1]>1).map(([b,n])=>'<i>'+esc(d.books[b].title)+'</i> ('+n+')');
+   const auth=top(authors).filter(t=>t[1]>1).map(([a,n])=>esc(a)+' ('+n+')');
+   const genresText=top(genres).slice(0,2).map(([k,n])=>esc(k)+' ('+n+')').join(', ');
+   const bridges=g.filter(u=>cross(u)>0).sort((a,b)=>cross(b)-cross(a)).slice(0,3).map(u=>jump(u)+' ('+cross(u)+')');
+   summaries+='<div class="item"><strong style="color:'+color(i)+'">Group '+letter(i)+' · '+g.length+' readers</strong><div>'+g.map(jump).join(' ')+'</div>'+
+     '<div>Shared titles · '+(shared.join(', ')||'None')+'</div><div>Shared authors · '+(auth.join(', ')||'None')+'</div>'+
+     '<div>Top genres by picks · '+(genresText||'Unknown')+'</div><div>Most links outside the group · '+(bridges.join(' ')||'None')+'</div></div>';
+ });
+ $('caption').insertAdjacentHTML('beforeend','<h3>Inside the communities</h3>'+summaries+'<details><summary>How groups are found</summary>Each pair sharing a book or author counts as one link. Louvain looks for groups with more internal links than expected from each reader’s number of connections. The highest modularity partition appeared in '+c.repeat+' of 40 seeded runs. Membership can change with a different shortlist or counting rule. Genres describe groups after selection. They do not determine membership.</details>');
+}
+function network(){
+ const communities=mode==='communities';
+ if(communities)mode='authors';
+ try{originalNetwork();}finally{if(communities)mode='communities';}
+ if(communities){
+   communityView();
+   document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+ }
+ const ranked=d.pairs.filter(p=>(p.u===who||p.v===who)&&p.score>0).sort((a,b)=>b.score-a.score);
+ if(ranked.length){
+   const ties=ranked.filter(p=>p.score===ranked[0].score);
+   const buttons=ties.map(p=>jump(p.u===who?p.v:p.u)).join(' ');
+   $('profile').insertAdjacentHTML('beforeend','<h3>Closest match'+(ties.length>1?'es (tie)':'')+'</h3>'+buttons+'<small>Score '+ranked[0].score.toFixed(3)+'</small>');
+ }
+}
+
+function originalNetwork(){
+ const {xy,links}=d.net[mode],edges=links.map(i=>d.pairs[i]),active=new Set(edges.flatMap(e=>[e.u,e.v]));
+ const others=ids().filter(u=>!active.has(u)), focus=edges.filter(e=>e.u===who||e.v===who),peer=e=>e.u===who?e.v:e.u;
+ const height=Math.max(475,...Object.values(xy).map(p=>p[1]+32));
+ let s='<svg viewBox="0 0 600 '+height+'" aria-label="Reader network" role="group">';
+ 
+ // PADUA directed matches v1
+ // Same tie rule as Python max(): keep the first highest-scoring pair.
+ const matchByReader = new Map();
+ if (mode === 'taste') {
+   for (const pair of d.pairs) {
+     if (!(pair.score > 0)) continue;
+     for (const id of [pair.u, pair.v]) {
+       const old = matchByReader.get(id);
+       if (!old || pair.score > old.score) matchByReader.set(id, pair);
+     }
+   }
+ }
+ function matchCaption(edge) {
+   const mine = matchByReader.get(who) === edge;
+   const theirs = matchByReader.get(peer(edge)) === edge;
+   if (mine && theirs) return 'Mutual closest match';
+   return mine ? 'Your closest match' : 'You are their closest match';
+ }
+ function matchArrow(edge) {
+   const forward = matchByReader.get(edge.u) === edge;
+   const reverse = matchByReader.get(edge.v) === edge;
+   const [x0,y0] = xy[edge.u], [x1,y1] = xy[edge.v];
+   const len = Math.hypot(x1-x0,y1-y0);
+   if (!len) return '';
+   const angle = Math.atan2(y1-y0,x1-x0)*180/Math.PI;
+   // Draw in local coordinates with the arrow tips just outside r=20 circles.
+   const left = 21, right = len-21;
+   const size = Math.min(8, Math.max(0,(right-left)*0.38));
+   const half = size*0.76;
+   const a = left+(reverse ? size : 0), b = right-(forward ? size : 0);
+   const hot = focus.includes(edge);
+   const color = hot ? '#b95027' : '#47746f';
+   const width = Math.max(1,12*edge.score);
+   const direction = forward && reverse ? ' ↔ ' : forward ? ' → ' : ' ← ';
+   const info = esc(edge.u + direction + edge.v + ' · Score ' + edge.score.toFixed(3));
+   let result = '<g transform="translate('+x0+' '+y0+') rotate('+angle+')" fill="'+color+'" opacity="'+(hot?1:0.82)+'" role="img" aria-label="'+info+'"><title>'+info+'</title>';
+   result += '<line x1="'+(a-0.3)+'" y1="0" x2="'+(b+0.3)+'" y2="0" stroke="'+color+'" stroke-width="'+width+'" stroke-linecap="butt"/>';
+   if (reverse) result += '<polygon points="'+left+',0 '+a+','+half+' '+a+','+(-half)+'"/>';
+   if (forward) result += '<polygon points="'+right+',0 '+b+','+half+' '+b+','+(-half)+'"/>';
+   return result+'</g>';
+ }
+for(const e of edges.slice().sort((a,b)=>Number(focus.includes(a))-Number(focus.includes(b)))){
+  if (mode === 'taste') {
+    s += matchArrow(e);
+    continue;
+  }
+
+  let [x,y]=xy[e.u],[xx,yy]=xy[e.v],hot=focus.includes(e),extra=!e.shared.length&&mode==='authors';
+  s+='<line x1="'+x+'" y1="'+y+'" x2="'+xx+'" y2="'+yy+'" stroke="'+(hot?'#b95027':extra?'#676092':'#598887')+'" stroke-width="'+(1.7+Math.min(5,e.shared.length-1>0?2*(e.shared.length-1):0)+(hot?1.5:0))+'" opacity="'+(hot?1:.48)+'" '+(extra?'stroke-dasharray="6 4"':'')+'/>';
+ }
+ if(others.length)s+='<path d="M15 465H585" stroke="#b9c3b7"/>';
+ for(const u of ids()){
+  let [x,y]=xy[u],hot=who===u,close=focus.some(e=>peer(e)===u),fill=hot?'#aa4120':close?'#105751':'#e2ece6';
+  s+='<g role="button" tabindex="0" aria-label="Reader '+esc(u)+'" data-u="'+esc(u)+'" transform="translate('+x+' '+y+')"><circle r="20" fill="'+fill+'" stroke="#49766e"/><text y="6" text-anchor="middle" font-size="18" font-weight="600" fill="'+(hot||close?'white':'#173434')+'">'+esc(u)+'</text></g>';
+ }
+ $('map').innerHTML=s+'</svg>';
+ $('legend').textContent=edges.length+' connected pairs. '+(mode==='taste'?'Each reader links to their closest match.': 'Thicker lines mean more books in common.')+(mode==='authors'?' Dashed lines add authors in common without a shared title.':'')+' Select a circle to explore.';
+
+ if (mode === 'taste') {
+   $('legend').textContent = edges.length + ' connected pairs. Each arrow points to a reader’s closest match based on books, authors, genres and publication eras. Double arrows show mutual matches. Thicker lines mean higher scores. Ties go to the first pair in the data.';
+ }
+ $('caption').textContent=(others.length?'Below the rule, no links in this view. ':'')+'Orange marks the selected reader and their links. Dark green marks connected readers.';
+ document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+ const list=d.lists[who];
+ function why(e){
+  let parts=e.shared.map(name);
+  if (mode === 'taste') parts.unshift(matchCaption(e));
+  if(mode!=='titles')parts.push(...e.other.map(a=>'Author · '+esc(a)));
+  if(mode==='taste'){
+   let tags=k=>[...new Set(list.map(b=>B[b][k]).filter(x=>x&&d.lists[peer(e)].some(b=>B[b][k]===x)))];
+   parts.push(...tags('genre').map(esc),'Score '+e.score.toFixed(2));
+  }
+  return parts.join(' / ');
+ }
+ $('profile').innerHTML='<h3>On this list</h3>'+list.map(b=>row(name(b),desc(b))).join('')+
+ '<h3>Connections · '+focus.length+'</h3>'+ (focus.sort((a,b)=>b.score-a.score).map(e=>'<div class="item">'+jump(peer(e))+why(e)+'</div>').join('')||'No match in this view.')+
+ '<h3>Try next</h3>'+d.recs[who].map(r=>row(name(r.book),'From '+esc(r.via)+' · '+esc(B[r.book].author)+(r.reason?' · '+esc(r.reason):''))).join('');
+ $('person').value=who;
+}
+function shelf(){
+ let q=$('search').value.toLowerCase().trim();
+ $('shelf').innerHTML=Object.keys(B).filter(b=>[B[b].title,B[b].author,B[b].genre,B[b].year,...B[b].members].join(' ').toLowerCase().includes(q))
+ .sort((a,b)=>num(b)-num(a)||B[a].title.localeCompare(B[b].title,'en'))
+ .map(b=>row('<b>'+num(b)+'</b> &nbsp;'+name(b),desc(b)+'<div>'+d.fans[b].map(jump).join('')+'</div>')).join('')||'No matching books.';
+}
+function bars(id,values,chrono){
+ const counts=new Map();for(let x of values)if(x)counts.set(x,1+(counts.get(x)||0));
+ const mx=Math.max(...counts.values());
+ $(id).innerHTML=[...counts].sort(([a,n],[b,m])=>chrono?parseInt(a.replace('Before 2000','0'))-parseInt(b.replace('Before 2000','0')):m-n)
+ .map(([k,n])=>'<div class="bar"><span>'+esc(k)+'</span><i style="width:'+100*n/mx+'%"></i>'+n+'</div>').join('');
+}
+function render(){
+ d=D[$('sample').value]; B=d.books;
+ if(!ids().includes(who))who=ids().includes('22')?'22':ids().sort((a,b)=>d.lists[b].reduce((n,x)=>n+num(x),0)-d.lists[a].reduce((n,x)=>n+num(x),0))[0];
+ $('person').innerHTML=ids().map(u=>'<option value="'+esc(u)+'">Reader '+esc(u)+'</option>').join('');
+ $('year').textContent='PADUA   /   '+D.year+' in review';
+ $('summary').textContent=ids().length+' lists · '+Object.values(d.lists).flat().length+' picks · '+Object.keys(B).length+' distinct picks · '+Object.keys(B).filter(b=>num(b)>1).length+' shared picks';
+ const weightLabels = {
+    books: 'shared books',
+    authors: 'shared authors',
+    genres: 'genres',
+    eras: 'publication eras'
+};
+$('method').textContent =
+    'Each reader’s similarity score is based on ' +
+    Object.entries(D.weights)
+        .sort((a,b) => b[1] - a[1])
+        .map(([k,w]) => `${weightLabels[k] ?? k} (${Math.round(w*100)}%)`)
+        .join(', ') +
+    '. Each component measures the overlap relative to the combined count for both readers. ' +
+    'Shared books receive no additional credit for their authors. ' +
+    'Reader profiles display their closest match and any ties.';
+ const items=Object.values(B);
+ $('coverage').textContent='Each distinct pick counts once. '+items.filter(b=>b.year).length+' dated, '+items.filter(b=>b.genre).length+' classified, '+items.filter(b=>!b.ok).length+' unresolved. Era groups span different numbers of years.';
+ bars('genres',items.map(b=>b.genre),false);
+ bars('years',items.map(b=>!b.year?'':b.year<2000?'Before 2000':b.year<2010?'2000–09':b.year<2020?'2010–19':b.year<2025?'2020–24':String(b.year)),true);
+ network();shelf();
+}
+$('sample').onchange=render;$('person').onchange=()=>{who=$('person').value;network()};$('search').oninput=shelf;
+document.addEventListener('click',e=>{
+ const target=e.target.closest('[data-u],[data-m]');if(!target)return;
+ if(target.dataset.m)mode=target.dataset.m;else who=target.dataset.u;
+ const scroll=target.closest('#shelf,aside,#caption');network();if(scroll)$('legend').scrollIntoView();
+});
+document.addEventListener('keydown',e=>{if(e.target.matches('g[data-u]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
+render();
+</script></html>

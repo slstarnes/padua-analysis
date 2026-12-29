@@ -1,0 +1,17 @@
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+.DS_Store
+.ipynb_checkpoints/
+__pycache__/*
+original/*
+output/*
+anon/
+
+# TEMP
+Explore copy.ipynb
+report.html.in.before-arrows
+report.html.in.before-communities
+TEMP_add_match_arrows.py
+TEMP_add_communities.py
+data/2026/books_old.csv
