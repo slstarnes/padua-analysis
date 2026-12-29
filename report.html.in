@@ -272,7 +272,7 @@ function communityView(){
  const cross=u=>pairs.filter(e=>(u===e.u||u===e.v)&&group.get(e.u)!==group.get(e.v)).length;
  let intro=chosen===undefined?'<h3>Independent reader</h3>No shared books or authors in this view.':
    '<h3>Community '+letter(chosen)+'</h3>'+blocks[chosen].filter(u=>u!==who).map(jump).join(' ')+'<p class="sub">'+(linked.size-cross(who))+' links within this group · '+cross(who)+' to other groups</p>';
- $('profile').insertAdjacentHTML('afterbegin',intro);
+ if (who) {$('profile').insertAdjacentHTML('afterbegin',intro);}
  let summaries='';
  blocks.forEach((g,i)=>{
    const books=new Map(),authors=new Map(),genres=new Map();
@@ -380,6 +380,14 @@ for(const e of edges.slice().sort((a,b)=>Number(focus.includes(a))-Number(focus.
  }
  $('caption').textContent=(others.length?'Below the rule, no links in this view. ':'')+'Orange marks the selected reader and their links. Dark green marks connected readers.';
  document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+ if (!who) {
+  $('profile').innerHTML =
+    '<p class="sub">Select a reader from the dropdown or ' +
+    'click a circle to explore their favorite books, ' +
+    'connections, and recommendations.</p>';
+  $('person').value = '';
+  return;
+ }
  const list=d.lists[who];
  function why(e){
   let parts=e.shared.map(name);
@@ -410,8 +418,13 @@ function bars(id,values,chrono){
 }
 function render(){
  d=D[$('sample').value]; B=d.books;
- if(!ids().includes(who))who=ids().includes('22')?'22':ids().sort((a,b)=>d.lists[b].reduce((n,x)=>n+num(x),0)-d.lists[a].reduce((n,x)=>n+num(x),0))[0];
- $('person').innerHTML=ids().map(u=>'<option value="'+esc(u)+'">Reader '+esc(u)+'</option>').join('');
+ if(!ids().includes(who)) who = '';
+ $('person').innerHTML =
+   '<option value="">All readers</option>' +
+   ids().map(u =>
+     '<option value="'+esc(u)+'">Reader '+esc(u)+'</option>'
+   ).join('');
+ $('person').value = who;
  $('year').textContent='PADUA   /   '+D.year+' in review';
  $('summary').textContent=ids().length+' lists · '+Object.values(d.lists).flat().length+' picks · '+Object.keys(B).length+' distinct picks · '+Object.keys(B).filter(b=>num(b)>1).length+' shared picks';
  const weightLabels = {

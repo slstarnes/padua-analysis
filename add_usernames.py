@@ -35,6 +35,8 @@ button[data-u] {white-space:normal; max-width:100%; margin-block:2px}
   const person = byId('person'), map = byId('map');
   if (!person || !map) return;
   function label(id) {
+    if (!id) return 'All readers';
+    const raw = String(id);
     const raw = String(id);
     const key = raw.replace(/^0+(?=\d)/, '');
     return Object.prototype.hasOwnProperty.call(names, key)
