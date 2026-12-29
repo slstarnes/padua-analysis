@@ -7,17 +7,18 @@ Run after analyze.py from the project root:
 Or import add_usernames and call add_usernames(html_path, mapping_path) after
 writing the report. The resulting HTML contains reader identities in plain text.
 """
+
 import argparse
 import csv
 import json
 import os
-from pathlib import Path
 import re
 import stat
 import tempfile
+from pathlib import Path
 
-START = '<!-- PADUA reader labels: begin -->'
-END = '<!-- PADUA reader labels: end -->'
+START = "<!-- PADUA reader labels: begin -->"
+END = "<!-- PADUA reader labels: end -->"
 
 BLOCK = r"""
 <style>
@@ -103,39 +104,49 @@ button[data-u] {white-space:normal; max-width:100%; margin-block:2px}
 </script>
 """
 
+
 def read_names(path):
     names = {}
-    with Path(path).open(encoding='utf-8-sig', newline='') as handle:
+    with Path(path).open(encoding="utf-8-sig", newline="") as handle:
         rows = csv.DictReader(handle)
-        if not {'ID', 'username'}.issubset(rows.fieldnames or []):
-            raise ValueError('Expected columns username and ID')
+        if not {"ID", "username"}.issubset(rows.fieldnames or []):
+            raise ValueError("Expected columns username and ID")
         for row in rows:
-            ident = (row['ID'] or '').strip()
-            name = (row['username'] or '').strip()
-            if not re.fullmatch('[0-9]+', ident) or not name:
-                raise ValueError(f'Invalid ID or empty username on line {rows.line_num}')
+            ident = (row["ID"] or "").strip()
+            name = (row["username"] or "").strip()
+            if not re.fullmatch("[0-9]+", ident) or not name:
+                raise ValueError(f"Invalid ID or empty username on line {rows.line_num}")
             key = str(int(ident))
             if key in names and names[key] != name:
-                raise ValueError(f'Conflicting usernames for ID {key}')
+                raise ValueError(f"Conflicting usernames for ID {key}")
             names[key] = name
     if not names:
-        raise ValueError('No usernames in mapping')
+        raise ValueError("No usernames in mapping")
     return names
 
-def add_usernames(html_path='output/ReadingClub.html', mapping_path='data/mapping.csv', out=None):
+
+def add_usernames(html_path="output/ReadingClub.html", mapping_path="data/mapping.csv", out=None):
     source = Path(html_path)
     target = Path(out) if out else source
-    if target.suffix.lower() not in ('.html', '.htm') or target.resolve() == Path(mapping_path).resolve():
-        raise ValueError('Choose an HTML output file')
-    html = source.read_bytes().decode('utf-8')
+    if (
+        target.suffix.lower() not in (".html", ".htm")
+        or target.resolve() == Path(mapping_path).resolve()
+    ):
+        raise ValueError("Choose an HTML output file")
+    html = source.read_bytes().decode("utf-8")
     if START in html or END in html:
         if html.count(START) != 1 or html.count(END) != 1 or html.index(END) < html.index(START):
-            raise ValueError('Incomplete reader label block. Regenerate the report before retrying.')
-        html = html[:html.index(START)] + html[html.index(END)+len(END):]
-    required = ['person','map','profile','shelf']
-    missing = [s for s in required if not re.search(r"""\bid\s*=\s*["']"""+s+r"""["']""",html)]
-    if missing or 'data-u' not in html:
-        raise ValueError('Report structure changed. Expected #person, #map, #profile, #shelf and data-u. No file changed.')
+            raise ValueError(
+                "Incomplete reader label block. Regenerate the report before retrying."
+            )
+        html = html[: html.index(START)] + html[html.index(END) + len(END) :]
+    required = ["person", "map", "profile", "shelf"]
+    missing = [s for s in required if not re.search(r"""\bid\s*=\s*["']""" + s + r"""["']""", html)]
+    if missing or "data-u" not in html:
+        raise ValueError(
+            "Report structure changed. Expected #person, #map, #profile, #shelf and data-u. "
+            "No file changed."
+        )
     names = read_names(mapping_path)
     # Include only IDs used by the report when its embedded lists are available.
     ids = set()
@@ -144,37 +155,40 @@ def add_usernames(html_path='output/ReadingClub.html', mapping_path='data/mappin
             lists, _ = json.JSONDecoder().raw_decode(html, match.end())
         except ValueError:
             continue
-        ids.update(str(int(i)) for i in lists if re.fullmatch('[0-9]+', i))
+        ids.update(str(int(i)) for i in lists if re.fullmatch("[0-9]+", i))
     if ids:
-        names = {k:v for k,v in names.items() if k in ids}
+        names = {k: v for k, v in names.items() if k in ids}
         if not names:
-            raise ValueError('No report IDs matched mapping.csv')
+            raise ValueError("No report IDs matched mapping.csv")
         if ids - names.keys():
-            print('Keeping numeric labels for IDs:', ', '.join(sorted(ids - names.keys(),key=int)))
-    payload = json.dumps(names, ensure_ascii=True, sort_keys=True).replace('<',r'\u003c')
-    block = START + BLOCK.replace('__NAMES__', payload) + END
-    closing = list(re.finditer(r'</body\s*>',html,re.I)) or list(re.finditer(r'</html\s*>',html,re.I))
+            print("Keeping numeric labels for IDs:", ", ".join(sorted(ids - names.keys(), key=int)))
+    payload = json.dumps(names, ensure_ascii=True, sort_keys=True).replace("<", r"\u003c")
+    block = START + BLOCK.replace("__NAMES__", payload) + END
+    closing = list(re.finditer(r"</body\s*>", html, re.I)) or list(
+        re.finditer(r"</html\s*>", html, re.I)
+    )
     position = closing[-1].start() if closing else len(html)
-    result = html[:position]+block+html[position:]
-    target.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as f:
+    result = html[:position] + block + html[position:]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as f:
         tmp = Path(f.name)
-        f.write(result.encode('utf-8'))
+        f.write(result.encode("utf-8"))
     try:
         if target.exists():
             tmp.chmod(stat.S_IMODE(target.stat().st_mode))
-        os.replace(tmp,target)
+        os.replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)
     return target
 
-if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--html',default='output/ReadingClub.html')
-    parser.add_argument('--mapping',default='data/mapping.csv')
-    parser.add_argument('--out',help='Write a separate named copy instead of updating --html')
-    args=parser.parse_args()
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--html", default="output/ReadingClub.html")
+    parser.add_argument("--mapping", default="data/mapping.csv")
+    parser.add_argument("--out", help="Write a separate named copy instead of updating --html")
+    args = parser.parse_args()
     try:
-        print('Report with embedded usernames:', add_usernames(args.html,args.mapping,args.out))
-    except (OSError,ValueError,csv.Error) as error:
+        print("Report with embedded usernames:", add_usernames(args.html, args.mapping, args.out))
+    except (OSError, ValueError, csv.Error) as error:
         parser.error(str(error))

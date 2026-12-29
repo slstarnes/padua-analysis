@@ -1,4 +1,5 @@
 """Layout for the PADUA closest-match forest. No third-party imports."""
+
 from collections import deque
 
 
@@ -28,8 +29,7 @@ def component_layout(nodes, edges):
 
     # Root at a tree center. Place each child subtree in its own interval.
     def tree(group):
-        root = min(group, key=lambda u: (
-            max(distances(u).values()), -len(graph[u]), str(u)))
+        root = min(group, key=lambda u: (max(distances(u).values()), -len(graph[u]), str(u)))
         points = {}
         leaf = 0
 

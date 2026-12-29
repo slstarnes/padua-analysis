@@ -1,8 +1,9 @@
-from pathlib import Path
-from PIL import Image
-import re
 import csv
 import random
+import re
+from pathlib import Path
+
+from PIL import Image
 
 # Configuration
 ROOT_FOLDER = Path(".")
@@ -17,9 +18,9 @@ OUTPUT_FOLDER.mkdir(exist_ok=True)
 
 # Find matching PNG files recursively, excluding the output folder
 files = [
-    file for file in ROOT_FOLDER.rglob("*.png")
-    if OUTPUT_FOLDER not in file.parents
-    and pattern.fullmatch(file.name)
+    file
+    for file in ROOT_FOLDER.rglob("*.png")
+    if OUTPUT_FOLDER not in file.parents and pattern.fullmatch(file.name)
 ]
 
 # Randomize order so IDs do not reveal alphabetical username order
@@ -29,7 +30,6 @@ random.shuffle(files)
 mapping = []
 
 for i, file in enumerate(files, start=1):
-
     username = pattern.fullmatch(file.name).group(1)
     anon_id = f"{i:02d}"
 
@@ -47,10 +47,7 @@ for i, file in enumerate(files, start=1):
         cropped = img.crop((0, CROP_TOP, width, height))
         cropped.save(output_path)
 
-    mapping.append({
-        "username": username,
-        "ID": anon_id
-    })
+    mapping.append({"username": username, "ID": anon_id})
 
     print(f"{file.name} -> {new_filename}")
 
