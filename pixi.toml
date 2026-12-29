@@ -16,15 +16,18 @@ pandas = ">=3.1.2,<4"
 
 [feature.dev.dependencies]
 ruff = ">=0.17.8,<0.18"
+jsbeautifier = ">=2.0.3,<3"
 
 [feature.dev.tasks]
 ruff-fmt = { cmd = "ruff format --force-exclude" }
+fmt-web = { cmd = "js-beautify -r '**/*.html' '**/*.html.in' '**/*.js'" }
 
 ruff-lint = { cmd = "ruff check --fix --exit-non-zero-on-fix --force-exclude" }
 
 ruff-fmt-check = { cmd = "ruff format --check" }
 format = [
-  { task = "ruff-fmt" }
+  { task = "ruff-fmt" },
+  { task = "fmt-web"}
 ]
 lint = [
   { task = "ruff-lint" },
