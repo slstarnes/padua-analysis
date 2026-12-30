@@ -1,70 +1,182 @@
 # PADUA • The shared shelf
 
-Open output/ReadingClub.html in a browser. No network connection is needed. The file contains reader IDs and all their selections. The images are not embedded.
+Build an annual, interactive report from the PABC's favorite books. Open `output/ReadingClub.html` locally in a browser. The analysis works offline and the cover images stay separate. The finished HTML contains the readers’ names, IDs and selections. Treat it as private.
 
-## Reproduce
+## Next year’s checklist
 
-Python 3.10+ with the standard library is sufficient. Run from this project folder.
+1. Archive the previous year’s `data/`, `output/` and working code together. The build overwrites files in the output directory.
+2. Prepare the new year’s CSVs in `data/`. Check the reader mapping, grouped covers and catalog matches.
+3. Set the year explicitly, build the report and run the checks below.
+4. Review the generated HTML locally. Confirm the year, names, counting rules and network behavior.
+5. Deploy the annual report, test the new invitation in a private window and share the full link.
 
-    python3 analyze.py
-    python3 check.py
+The examples use **2027**. Change the year in the build and both deployment paths together. Passing a year to Python changes the report label. It does not select a different input folder.
 
-Explore.ipynb is optional and uses Jupyter, IPython and pandas. Keep leading zeroes in reader IDs. Edit data/verified.csv or data/catalog.csv and rerun analyze.py, which replaces generated files in output. The standalone bootstrap creates a new folder each time.
+## Prepare the inputs
 
-## Sources and review
+Keep the CSV headers exactly as shown. Save as UTF-8 and preserve accents. When importing into a spreadsheet, treat `User ID` as text so `01` stays `01`.
 
-- data/books.csv is the original extraction. It is only used for comparison.
-- data/verified.csv contains manual visual transcriptions of the 32 PNGs. Each row is one cover. Slot counts from left to right and carries no ranking. Small covers within a group follow reading order. Use the same nonempty Group and Slot within a bundle. Titles are normalized for punctuation and some subtitles are omitted. This reproducible analysis starts from transcribed data. It does not OCR the images.
-- data/catalog.csv gives each work one editorial genre, a working original publication year, and a bibliographic reference. Years target original book releases, including translations in the original language. Linked editions can differ. These are editable judgments, not metadata extracted from covers.
-- output/reconciliation.csv compares original and image pairs within each ID ignoring order, case and whitespace. Differences include harmless spelling or punctuation variants. The two columns of unmatched pairs do not indicate one-to-one substitutions. output/audit.csv lists all covers with metadata and filenames.
-- Reader 25 shows only two covers. No missing picks were imputed. No sets are identical. Reader 08 has eight Matt Dinniman covers in slot one. Reader 22 has four Ferrante covers and four Hobb covers in the first two slots.
+| File | Columns | Purpose |
+|---|---|---|
+| `data/books.csv` | `User ID,Title,Author` | Original extraction, read by reconciliation. Keep the raw values for comparison. |
+| `data/verified.csv` | `User ID,Slot,Title,Author,Group,Source` | Reviewed selections used for analysis. One row per visible cover. |
+| `data/mapping.csv` | `username,ID` | One row per reader. Integer `ID` 1 corresponds to `User ID` 01. Check for missing or duplicate IDs. |
+| `data/catalog.csv` | `title,author,year,genre,reference` | One row per work. Additional metadata columns may follow. |
 
-## Counting rules
+### Review the covers
 
-- slots (default) counts each grouped selection once with its own label, one genre and no publication year. Individual books and group labels are distinct.
-- first uses the first displayed cover in each slot. These are Dungeon Crawler Carl, My Brilliant Friend and Assassin's Quest. That last cover is not the first volume of its series.
-- covers counts every visible book. Reader 22 then shares The Story of a New Name with 29. This view gives grouped series more influence.
+The analysis starts from CSVs. Image extraction and visual review happen before the build.
 
-Every view uses all readers. The book index and genre and era distributions count each distinct pick once. Output files for each view include picks, all reader pairs and recommendations. Join the shared codes to the corresponding picks file. Codes are local to each view and build.
+- Compare each shortlist with its image. Correct titles and authors in `verified.csv` and keep the image filename in `Source`.
+- Number slots from left to right. Slot position carries no ranking. Leave `Group` empty for a standalone book.
+- For a bundle, repeat the same reader ID, slot and nonempty group label on every member row. Enter covers in reading order. Use consistent labels for equivalent bundles. The current grouping key combines the label and author, so review mixed-author bundles separately.
+- Keep short lists as submitted. Never add books to reach five.
 
-## Scoring and limitations
+### Review the catalog
 
-Shared-title lines join pairs with a common pick. The authors view adds different titles by a common author. The closest-match map keeps the highest positive scoring link per reader, breaking ties by ID. A link may come from either end. The deterministic spring layout is illustrative. A separate row holds isolates.
+Match each verified title and author to exactly one catalog row. Matching normalizes Unicode, case and whitespace. Punctuation, subtitles and author spelling can still break a match. Use consistent author names across works.
 
-Edit WEIGHTS in analyze.py. For each component take twice the sum of the smaller counts in matching categories divided by both totals combined, with zero for absent data. Books are sets (50%). Authors are sets (20%) excluding authors of exact matches from the numerator. Genres (20%) and eras (10%) are frequency profiles. Eras are before 2000, 2000–09, 2010–19, 2020–24 and individual later years. Small lists can be sensitive to these choices. Scores are not probabilities.
+Use the original publication year, including the original-language release for translations. The reference may point to a later edition. Leave an unknown year empty. Assign one broad editorial `genre` per work and keep genre labels consistent across years.
 
-Candidates receive the score of the closest reader who picked them plus 0.25 for a familiar author, 0.15 times the target list's share in that genre and 0.04 for a matching era. Exclude every already listed cover even in first-cover mode, and exclude group labels. Ties use title then code. Take three different authors. These suggestions can include later series volumes or books read outside the shortlists.
+The enhanced catalog adds optional fields. The current scoring uses `genre`. Replacing the CSV alone does not enable multi-label scoring.
 
-## Annual Deployment
+| Fields | Interpretation |
+|---|---|
+| `ai_bisac_codes`, `ai_bisac_headings`, `bisac_reference` | Editorial AI assignments using the published BISAC vocabulary. Codes and headings correspond in order. |
+| `lcsh_topics`, `lcgft_terms`, `marc_bisac_headings`, `marc_reference` | Topics, genre/form terms and explicit BISAC headings found in library records, with a record link. Coverage varies. |
+| `ai_themes`, `ai_tone`, `ai_style`, `description_reference` | AI interpretations of reading appeal and, where available, a description link. |
 
-The PADUA reading report is hosted on Web Hosting Hub using cPanel.
-Access is controlled through a private invitation link generated by PHP.
-No WordPress integration or database is required.
+Split multivalued fields on the vertical bar (`|`). Preserve existing assignments when reusing works. New books need a separate metadata review. The build does not fetch or regenerate these fields.
 
-### 1. Generate the annual report
+## Build and check
 
-Update the input data and generate the report for the new year.
+Use Python 3.10+ from the project root. The core analysis uses the standard library and local project modules. Keep `component_layout.py`, the username helper and `report.html.in` alongside the working analysis code. The optional `Explore.ipynb` uses Jupyter, IPython and pandas.
+
+Run this in a notebook or Python session from the project root.
 
 ```python
-analyze.main(Path('data'), out, 2027)
+from pathlib import Path
+import analyze
+
+year = 2027
+out = Path("output")
+analyze.main(Path("data"), out, year)
 ```
 
-Verify that `ReadingClub.html` works locally before deploying.
+In the username-enabled version, `main()` calls the following **after** writing the HTML. Keep this call inside the build so every regeneration includes names.
 
-### 2. Create the annual directories
+```python
+add_usernames(out / "ReadingClub.html", folder / "mapping.csv")
+```
 
-In cPanel → File Manager, create a directory for the new year in both
-the public and private PADUA directories.
+Then run the checks from the project root.
+
+```bash
+python3 check.py
+```
+
+The original checker reads `data/` and `output/` directly and expects `slots`, `covers` and `first`. If you use year-specific folders or remove a mode from Python, update the checker to match. Hiding a dropdown option alone leaves the corresponding Python output intact.
+
+### Where to make changes
+
+| File | Responsibility |
+|---|---|
+| `analyze.py` | Input matching, grouped metadata, profiles, similarity weights, candidate ranking, exports and HTML generation |
+| `report.html.in` | Reusable HTML, CSS and JavaScript, including the reader dropdown, community detection, edge weights and explanatory text |
+| `component_layout.py` | Layout of the closest-match trees in builds that include that view |
+| `add_usernames()` | Adds names and reader labels to the generated HTML |
+| `index.php` | Annual invitation and access control on the server |
+
+Edit the template for lasting UI changes. The build inserts the year's analysis at `__DATA__`. Direct edits to the generated HTML disappear on the next build. Earlier patch scripts were one-time migrations. Keep the updated source files and avoid reapplying patches each year.
+
+### Inspect the output
+
+- `ReadingClub.html` is the only generated report file needed on the server.
+- `analysis.json` contains the data used to build the report. Inspect it when checking scores and grouped years.
+- `reconciliation.csv` compares extracted and reviewed title/author pairs within each ID, ignoring order. Unmatched columns are independent lists. A difference may be punctuation or spelling.
+- `audit.csv` lists individual covers, source filenames and matched metadata. Check for unexpected blanks.
+- `<mode>_picks.csv`, `<mode>_pairs.csv` and `<mode>_recommendations.csv` contain selections, all reader pairs and suggestions. Resolve book codes using the picks file from the same mode and build.
+
+## How to read the report
+
+### Counting series
+
+| Report option | Mode | Rule |
+|---|---|---|
+| Keep series grouped | `slots` | One selection per bundle. A group label and an individual volume are distinct picks. |
+| Count every cover | `covers` | Count each individual work. Long series carry more weight and can create additional matches. |
+
+The intended grouped rule uses **one genre and the earliest known publication year among the submitted books**. Leave the year empty if all member years are unknown. Check that the loader implements this before publishing. Earlier builds set the grouped year to blank.
+
+The legacy `first` mode uses the first row in each slot, which may be a later volume in a series. Keep it out of the reader-facing dropdown. All modes retain every reader. The book index and genre and era charts count each distinct pick once. Reader profiles use each reader’s own picks.
+
+### Reader network
+
+Start on **All readers** with no highlighted reader. Select a circle or a name to see a shortlist, connections, closest matches and recommendations. Choose **All readers** again to clear the selection.
+
+- **Same book** connects readers who share a pick.
+- **+ Author** adds links for readers who chose different works by the same author.
+- **Communities** uses those book and author links. Solid lines indicate shared books. Dashed lines indicate author-only connections. Color and letter identify the group. Positions are approximate. Readers without links appear separately.
+- **Closest match**, where retained, draws an arrow to each reader’s highest positive similarity match. Ties resolve by reader ID for the graph. Two arrowheads mean both readers chose each other. Profiles show all ties for the highest positive score.
+
+For communities, use Louvain with **resolution 1.0** and fixed **2:1** weighting. Each shared book contributes two points and each additional shared author contributes one. Authors already represented by a shared title receive no extra credit. A pair sharing two books and one additional author contributes five points but counts as one link. The algorithm determines the number of groups each year.
+
+### Reader similarity
+
+Edit `WEIGHTS` in `analyze.py` to change profile scoring. Community weighting is separate.
+
+| Component | Weight | What overlaps |
+|---|---:|---|
+| Books | 50% | Distinct shared picks |
+| Authors | 20% | Distinct shared authors, excluding authors of shared titles from the numerator |
+| Genres | 20% | Counts by editorial genre |
+| Publication eras | 10% | Counts by era |
+
+For each component, add the smaller count in each matching category, double that sum and divide by the two readers’ combined counts. Each reader’s full distinct-author count stays in the author denominator. Omit missing metadata from the relevant profile. An empty denominator gives zero.
+
+Eras are before 2000, 2000–09, 2010–19, 2020–24 and each year from 2025 onward. Scores describe the submitted lists only. A short list or a long series can materially affect the result.
+
+### Recommendations
+
+Start with the similarity score of the closest reader who picked the candidate. Add 0.25 for a familiar author, 0.15 times the fraction of the target reader’s picks in that genre and 0.04 for a familiar era.
+
+Exclude group labels and all covers the reader submitted, including covers hidden by grouping. Break ties by title, then book code. Return up to three suggestions from different authors. Members may have read a suggestion outside their shortlist, and later series installments can appear.
+
+## 2026 reference checks
+
+Use these figures to check a rebuild of the original 2026 data. Each new year will have its own totals.
+
+| Measure | 2026 |
+|---|---:|
+| Readers | 32 |
+| Unique reader pairs | 496 |
+| Grouped selections | 157 |
+| Distinct grouped picks | 118 |
+| Individual covers | 170 |
+| Distinct individual works | 130 |
+
+Reader 25 submitted two covers. Reader 08 grouped eight Matt Dinniman books. Reader 22 grouped four Ferrante books and four Hobb books. In the cover view, readers 22 and 29 share *The Story of a New Name*.
+
+For the earliest-year rule, expect **2020** for the Dinniman bundle, **2011** for the Ferrante bundle and **1997** for the Hobb bundle. The Hobb submission starts with *Assassin’s Quest*.
+
+Before publishing, check for older code that preselects reader 22 or calls `initialReader(d)`, displays a blank year for every bundle, or offers interactive edge weights. The automated checks do not verify these UI and methodology choices.
+
+## Deploy on Web Hosting Hub
+
+The annual report uses cPanel and a shared PHP invitation link. WordPress runs separately. The supplied PHP file assumes HTTPS on `lstarnes.com` with `public_html` as the document root.
+
+### 1. Create the annual folders
+
+In cPanel → File Manager, start in the account home directory. Create both year folders. The private directory is a **sibling** of `public_html`.
 
 ```text
-Home Directory
+Home Directory/
 ├── padua-private/
 │   ├── 2026/
 │   │   ├── ReadingClub.html
 │   │   └── invite.txt
 │   └── 2027/
 │       └── ReadingClub.html
-│
 └── public_html/
     └── padua/
         ├── favicon.png
@@ -74,87 +186,49 @@ Home Directory
             └── index.php
 ```
 
-### 3. Deploy the files
+### 2. Upload the report and reuse the PHP file
 
-- Copy the previous year's `index.php` into the new public directory.
-- Upload the newly generated `ReadingClub.html` into the new private directory.
-- Do not copy the previous year's `invite.txt`.
-- Do not enable cPanel Directory Privacy.
-- Do not upload the HTML report or source data into `public_html`.
+1. Upload the new HTML to `padua-private/2027/ReadingClub.html`. Preserve capitalization.
+2. Copy the previous year’s `index.php` to `public_html/padua/2027/index.php`. It reads the year from its folder name.
+3. Leave `invite.txt` behind. Each year generates its own key.
+4. Check that no report copies, old `index.html`, source CSVs or invitation files remain under `public_html`. Keep cPanel Directory Privacy off for the invitation-based setup.
+5. If using a shared favicon, keep `favicon.png` in the public `padua/` folder and reference `../favicon.png` in the template.
 
-The PHP script determines the report year from its parent directory name.
-No changes to `index.php` are necessary.
+### 3. Create and share the invitation
 
-### 4. Generate the invitation link
+Open [the 2027 entry page](https://lstarnes.com/padua/2027/index.php). With the report in place, the first visit creates `padua-private/2027/invite.txt` if it is missing. Later visits reuse the same key.
 
-Visit the new year's public URL.
+Open that file in File Manager and copy the **entire URL**, including `#key=` and everything after it. Use the full URL as the destination behind descriptive link text such as **PADUA 2027 Reading Report**. Avoid third-party shorteners. The clean address shown after sign-in omits the key and will not admit a new visitor.
 
-```text
-https://lstarnes.com/padua/2027/index.php
-```
+Anyone with the invitation can open the report and forward it. Keep invitations out of source control, screenshots and public posts. Access requires JavaScript and cookies. The PHP session lasts up to 12 hours and can expire sooner on the host.
 
-The first visit automatically generates a new invitation key and saves
-the complete invitation URL in the private directory.
+### 4. Test before sending
 
-```text
-padua-private/2027/invite.txt
-```
+- [ ] In a fresh private window, the bare URL shows invitation instructions.
+- [ ] The full invitation opens the report and the key disappears from the address bar.
+- [ ] The year, reader names and counts match the local report.
+- [ ] All readers opens without a selection. Selecting and clearing a reader works in every network view.
+- [ ] Series controls, search, recommendations and community summaries work on desktop and mobile.
+- [ ] In a separate browser with no existing session, the bare URL still hides the report after an authorized visit.
+- [ ] The previous year’s invitation still opens that year’s report.
 
-Open this file using cPanel File Manager and copy the entire URL,
-including the `#key=` portion.
+### Update or revoke access
 
-This is the link to distribute to book club members.
+**Correct the report.** Rebuild locally and replace only the private `ReadingClub.html`. The existing invitation stays valid.
 
-### 5. Verify deployment
+**Rotate the link.** Delete that year’s private `invite.txt`, visit the bare entry page, then retrieve and test the new invitation. The next request creates a new key even if someone else visits first. Previous links and sessions lose access on subsequent requests. Already downloaded copies remain readable.
 
-Use a private/incognito browser window to confirm the following.
-
-- [ ] The URL without an invitation key does not display the report.
-- [ ] The full invitation URL displays the report.
-- [ ] The invitation key disappears from the address bar after authentication.
-- [ ] The correct year, reader names, and book data appear.
-- [ ] Network interactions, filters, and recommendations work.
-- [ ] The report works on a mobile device.
-- [ ] The previous year's invitation still works.
-
-### Updating an existing report
-
-Simply overwrite the existing private `ReadingClub.html` with the newly
-generated version.
-
-The existing invitation link remains valid. There is no need to
-redistribute it.
-
-### Revoking or replacing an invitation link
-
-1. Delete the year's private `invite.txt`.
-2. Visit the year's public `index.php` URL.
-3. Retrieve the newly generated `invite.txt`.
-4. Distribute the new invitation URL.
-
-The previous invitation link and existing authenticated sessions will
-no longer grant access on subsequent requests.
-
-### Security notes
-
-- Each year has an independent invitation key.
-- Anyone possessing the invitation link can access that year's report.
-- Invitation links remain valid until explicitly revoked.
-- Authenticated sessions last up to 12 hours, subject to hosting settings.
-- Always use HTTPS.
-- Keep `padua-private` outside `public_html`.
-- Never commit `invite.txt` to source control.
-- Preserve the filename capitalization of `ReadingClub.html`.
+**Take a report offline.** Move the private HTML out of its year folder. Deleting only the invitation file triggers key rotation.
 
 ### Troubleshooting
 
-| Symptom | Likely cause |
+| Symptom | Check |
 |---|---|
-| Browser prompts for username/password | cPanel Directory Privacy is still enabled |
-| Report accessible without an invitation | Active session or publicly accessible HTML copy |
-| Invitation instructions displayed | Missing invitation key or expired session |
-| Invalid or expired invitation | Incorrect key or previously regenerated invitation |
-| Private report folder error | Incorrect directory structure or filename |
-| Invitation file error | PHP lacks permission to write to the private directory |
-| Installation path error | Domain document root differs from `public_html` |
-| Old report appears | Incorrect HTML file uploaded or browser caching |
+| Browser asks for a username and password | Check cPanel Directory Privacy on the year folder and its parent. |
+| Bare URL shows the report | Retest with a fresh browser session. Check for public HTML copies and shared caching. |
+| Invitation instructions appear after clicking | Copy the complete link from `invite.txt`. Check JavaScript and cookies. |
+| Invalid or expired invitation | Check that the link matches the current year’s invitation file. |
+| Installation path error | Confirm the domain root is `public_html` and the public path is `padua/YYYY/index.php`. |
+| Private report or invitation error | Check folder location, filename case and PHP read/write permissions in the private year folder. |
+| IDs appear without usernames | Check `mapping.csv` and confirm `add_usernames()` ran after the HTML was written. |
+| Wrong year or old data | Check the year argument, input folder, output folder and private upload destination. |
